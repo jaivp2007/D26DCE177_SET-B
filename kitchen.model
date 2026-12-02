@@ -1,0 +1,149 @@
+import java.util.concurrent.SynchronizedBlockJUnit4ClassRunner;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class ItemUnavailableException extends Exception {
+    public ItemUnavailableException(String item) {
+        super(String.format("%s is not on the menu", item));
+    }
+}
+
+public class Menu {
+    private static final int PIZZA_PRICE = 300;
+    private static final int PASTA_PRICE = 250;
+    private static final int SOUP_PRICE = 150;
+
+    private static final int EXTRA_CHARGE_DINE_IN = 20;
+    private static final int EXTRA_CHARGE_ONLINE = 40;
+
+    private final int[] prices = {PIZZA_PRICE, PASTA_PRICE, SOUP_PRICE};
+
+    private Menu() {}
+
+    public static int price(String item) {
+        for (int i = 0; i < prices.length; i++) {
+            if (item.equalsIgnoreCase("Pizza") && i == 0) return PIZZA_PRICE + EXTRA_CHARGE_DINE_IN;
+            else if (item.equalsIgnoreCase("Pasta") && i == 1) return PASTA_PRICE + EXTRA_CHARGE_DINE_IN;
+            else if (item.equalsIgnoreCase("Soup") && i == 2) return SOUP_PRICE + EXTRA_CHARGE_DINE_IN;
+            else if (item.equalsIgnoreCase("Pizza") && i == 0) return PIZZA_PRICE + EXTRA_CHARGE_ONLINE;
+            else if (item.equalsIgnoreCase("Pasta") && i == 1) return PASTA_PRICE + EXTRA_CHARGE_ONLINE;
+            else if (item.equalsIgnoreCase("Soup") && i == 2) return SOUP_PRICE + EXTRA_CHARGE_ONLINE;
+            else if (item.equalsIgnoreCase("Burger") && i == 3) return PIZZA_PRICE + EXTRA_CHARGE_ONLINE;
+        }
+        throw new ItemUnavailableException("Sushi is not on the menu");
+    }
+}
+
+public class DaySales {
+    private int billCount;
+    private int totalAmount;
+    private final ReentrantLock lock = new ReentrantLock();
+
+    public DaySales() {
+        this.billCount = 0;
+        this.totalAmount = 0;
+    }
+
+    public int issueBill(int amount) {
+        lock.lock();
+        try {
+            billCount++;
+            totalAmount += amount;
+            return billCount;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int getBillCount() {
+        lock.lock();
+        try {
+            return billCount;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public int getTotal() {
+        lock.lock();
+        try {
+            return totalAmount;
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+
+public abstract class Counter implements Runnable {
+    protected final String name;
+    protected final String[] items;
+    protected final DaySales daySales;
+    protected int billsMade;
+    protected int rejectedItems;
+    protected double amountCollected;
+
+    public Counter(String name, String[] items, DaySales daySales) {
+        this.name = name;
+        this.items = items;
+        this.daySales = daySales;
+        this.billsMade = 0;
+        this.rejectedItems = 0;
+        this.amountCollected = 0;
+    }
+
+    public abstract double extraCharge();
+
+    @Override
+    public void run() {
+        for (String item : items) {
+            double price = Menu.price(item) + extraCharge();
+            try {
+                Thread.sleep(50);
+                int billNumber = daySales.issueBill((int) price);
+                billsMade++;
+                amountCollected += price;
+                System.out.printf("B%02d %s %s Rs. %.2f%n", billNumber, name, item, price);
+            } catch (ItemUnavailableException e) {
+                rejectedItems++;
+                System.out.println(name + " rejected: " + e.getMessage());
+            }
+        }
+    }
+
+    public int getBills() {
+        return billsMade;
+    }
+
+    public int getRejected() {
+        return rejectedItems;
+    }
+
+    public double getAmount() {
+        return amountCollected;
+    }
+
+    public String getName() {
+        return name;
+    }
+}
+
+public class DineInCounter extends Counter {
+    public DineInCounter(String name, String[] items, DaySales daySales) {
+        super(name, items, daySales);
+    }
+
+    @Override
+    protected double extraCharge() {
+        return Menu.EXTRA_CHARGE_DINE_IN;
+    }
+}
+
+public class OnlineCounter extends Counter {
+    public OnlineCounter(String name, String[] items, DaySales daySales) {
+        super(name, items, daySales);
+    }
+
+    @Override
+    protected double extraCharge() {
+        return Menu.EXTRA_CHARGE_ONLINE;
+    }
+}
